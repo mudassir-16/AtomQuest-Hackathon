@@ -1,0 +1,94 @@
+Technical Requirements Document (TRD)
+Architecture Decision: AI-Native Monolith, Microservices-Ready
+A single Next.js 14 application handles frontend, API routes, and AI orchestration. This is the correct choice for a 30-hour hackathon — one deployment, one codebase, zero infra complexity. The architecture is designed so that any service can be extracted into a microservice after the hackathon with zero interface changes.
+
+Technology Stack
+Layer	Technology	Rationale
+Frontend	Next.js 14 (App Router) + Tailwind CSS + shadcn/ui	SSR, API routes, polished component library — one deploy
+Backend	Next.js API Routes (serverless)	Zero extra infrastructure; deploys to Vercel in <5 minutes
+Database	PostgreSQL via Neon.tech (free tier, 3GB)	Standard SQL, globally distributed, no connection pooling overhead
+Cache	Redis via Upstash (free tier, 10K cmd/day)	Serverless-compatible; dashboard queries cached at 5-min TTL
+AI Core	Claude claude-sonnet-4-20250514 via Anthropic SDK	Best structured output quality; fast enough for inline UX
+Speech-to-Text	Web Speech API (browser-native)	Zero cost, no extra API key, works in Chrome/Edge
+Auth	NextAuth.js + Microsoft Entra ID OAuth2	Covers Section 5.1 SSO requirement natively; easy fallback to credentials
+Notifications	Microsoft Graph API + Nodemailer	Teams Adaptive Cards (Section 5.2) + email in one integration layer
+Hosting	Vercel (hobby tier)	Deploy in 5 min; automatic HTTPS; global CDN; free for demo scale
+Scheduling	Vercel Cron Jobs (free)	Monday briefing trigger; escalation runner — no extra infra
+
+AI Agent Architecture
+Four specialized agents, each with a single responsibility. Orchestrated sequentially or in parallel depending on the trigger.
+
+Agent	Trigger	Input	Output	Latency Target
+Goal Coach	User types title (800ms debounce)	Title + thrust area + existing goals	SMART rewrite + UoM + target suggestion	<1.5s P50, <3s P95
+Coherence Check	Manager clicks Approve	All team goals for current cycle	Gap list vs. thrust area coverage	<3s P50, <6s P95
+Manager Briefing	Vercel Cron, Monday 7AM	All team goals + actuals + scores	200-word digest + draft comments	<10s P50 (async)
+Auto-QA Agent	After any AI generation call	AI input + AI output	3 assertions: PASS/FAIL	<2s P50 (background)
+Check-In Drafter	Manager opens check-in screen	Planned target + actual + status history	100-150 word structured comment	<2s P50, <4s P95
+Anomaly Detector	Admin opens dashboard	DB aggregations by dept/UoM/status	Interpretation + anomaly flags	<4s P50 (async)
+
+Latency & Performance Targets
+Operation	P50 Target	P95 Target	Fallback Strategy
+Page load (any role)	<300ms	<800ms	Redis cache; stale-while-revalidate
+Goal save (create/update)	<200ms	<500ms	Optimistic UI; localStorage draft; async sync
+AI Goal Coach suggestion	<1.5s	<3s	Rule-based SMART template (pre-coded, zero latency)
+Progress score computation	<50ms	<100ms	Pre-computed on write; served from Redis
+Manager briefing generation	<5s	<10s	Streaming skeleton; fallback to DB template if Claude times out
+Check-in comment draft	<2s	<4s	Structured prompt template with blanks for manager
+Shared goal achievement sync	<100ms	<200ms	Idempotent upsert; eventual consistency queue
+Export (CSV/Excel)	<2s	<5s	Server-side stream; chunked response for large orgs
+
+Cost Model — Full Demo Day (30 Hours)
+Service	Usage Estimate	Token/Call Count	Estimated Cost
+Goal Coach (Claude)	50 calls × 500 tokens avg	25,000 tokens	~$0.075
+Coherence Check (Claude)	20 calls × 1,500 tokens avg	30,000 tokens	~$0.09
+Briefing Generation (Claude)	10 calls × 2,000 tokens avg	20,000 tokens	~$0.06
+Auto-QA Agent (Claude)	80 calls × 400 tokens avg	32,000 tokens	~$0.096
+Check-in Drafter (Claude)	30 calls × 800 tokens avg	24,000 tokens	~$0.072
+Neon PostgreSQL	Full demo day	3GB free tier	$0.00
+Upstash Redis	~1,000 commands	10K/day free tier	$0.00
+Vercel Hosting	Full demo day	Hobby tier	$0.00
+TOTAL			~$0.40–$1.00
+
+Fallback Strategies (When APIs Fail)
+Anthropic API Unavailable
+•	Goal Coach: return a rule-based SMART template generator — pre-coded heuristics covering all UoM types, zero latency, visually identical to AI suggestion.
+•	Manager Briefing: return a structured HTML template auto-populated from raw DB query results — managers see data, not an error.
+•	Check-in Drafter: return a structured blank template with field prompts — manager fills in, system still saves and timestamps.
+•	All fallbacks are silent — the user never sees an error message, only a slightly simpler suggestion.
+
+Database Slow or Unavailable
+•	Serve cached dashboard from Redis (stale-while-revalidate); show 'data as of X minutes ago' badge.
+•	Write goals to localStorage as a draft; auto-sync when connection restores with conflict detection.
+•	Show optimistic UI immediately on all mutations; confirm async in background.
+
+Teams / Email Notifications Failing
+•	Queue notification in DB notifications table with retry_count and retry_at fields.
+•	Background job retries 3x with exponential backoff (2min, 8min, 32min intervals).
+•	Surface all undelivered notifications in in-app notification center — users always see what they missed.
+•	Audit trail entry written regardless of notification delivery status.
+
+Database Schema (Key Entities)
+users           (id, azure_oid, name, email, role, manager_id, dept_id, created_at)
+departments     (id, name, thrust_areas jsonb)
+cycles          (id, name, phase, window_open, window_close, is_active)
+goals           (id, employee_id, cycle_id, thrust_area, title, description,
+                 uom_type, target, weightage, status, locked_at, version)
+shared_goals    (id, parent_goal_id, employee_id, weightage, synced_at)
+achievements    (id, goal_id, quarter, actual, status, is_synced, submitted_at)
+checkins        (id, achievement_id, manager_id, comment, created_at)
+audit_log       (id, entity_type, entity_id, field, old_val, new_val, changed_by, ts)
+escalations     (id, rule_id, target_id, triggered_at, resolved_at, chain_step)
+ai_suggestions  (id, goal_id, type, input_hash, output, qa_results jsonb, created_at)
+notifications   (id, user_id, type, payload jsonb, sent_at, retry_count, retry_at)
+
+Security & Data Integrity
+•	All routes protected by session middleware — zero unprotected API endpoints.
+•	Role enforced server-side on every mutation — client-provided role is never trusted.
+•	Goal lock enforced at API layer: locked_at IS NOT NULL → 403 Forbidden on any write.
+•	Audit log is append-only — no UPDATE or DELETE operations permitted on audit_log table.
+•	AI inputs sanitized before prompt construction: strip HTML tags, limit to 500 characters.
+•	Rate limiting on AI endpoints: 10 req/min per user via Upstash rate limiter middleware.
+•	CSRF protection via Next.js built-in token validation on all state-mutating requests.
+
+✦ HACKATHON EDGE — TRD LAYER — AI Self-Testing Agent
+After every AI-generated output (goal rewrite, check-in draft, briefing), a second micro-Claude call runs silently in the background: 'Given this input and this output, generate 3 assertions that should be true about the output quality. Evaluate each assertion. Return PASS or FAIL with a one-line reason.' Results are stored in the ai_suggestions table. During the demo, open the table live and show a row: input → AI output → assertion 1: PASS → assertion 2: PASS → assertion 3: FAIL (intentionally triggered by an edge case you prepared). Then say: 'Our system caught its own mistake — here is the log.' Judges will remember this for years. Cost per suggestion validation: ~$0.005.

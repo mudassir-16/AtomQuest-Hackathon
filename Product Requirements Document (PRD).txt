@@ -1,0 +1,45 @@
+Product Requirements Document (PRD)
+Vision & Core Concept: GAIA
+Build GAIA — Goal-Aligned Intelligence Assistant. Not just a goal tracker: an AI-native performance operating system that observes, warns, coaches, and acts autonomously before a human notices there is a problem. The wedge: 90% of teams will ship CRUD. You will ship a system with a nervous system.
+
+Employee User Stories
+E1 — The Goal Coach (Real-Time AI Rewrite) ★
+As an employee typing a vague goal like 'Improve sales performance,' I see an AI suggestion card appear within 1.5 seconds rewriting it as a SMART goal — with a recommended UoM type, target value, and thrust area. I tap the card to apply it.
+Feasibility: Anthropic SDK + 800ms debounce on title field → structured JSON response → suggestion card rendered inline.
+
+E2 — The Weightage Autopilot
+When I add my 4th goal and my total weightage is at 70%, the system proactively suggests weightage distributions for my remaining goals based on organizational priority signals from the cycle configuration.
+Feasibility: Remaining-budget context passed to Claude → allocation suggestion with rationale.
+
+E3 — The Risk Mirror
+As I log Q2 actuals, the AI surfaces: 'You are 18% below Q1 trajectory — similar employee profiles in this thrust area historically recover by accelerating activity in [specific sub-metric].'
+Feasibility: Historical achievement records in DB → trajectory calculation → Claude interpretation layer.
+
+E4 — Voice Check-In (Multimodal)
+I tap a microphone button and speak for 30 seconds: 'Revenue is at 19.3 lakhs, about 77% of the Q2 target, deals are moving slowly but the pipeline looks strong for Q3.' The system transcribes, extracts the achievement number, and pre-fills my check-in form.
+Feasibility: Web Speech API (browser-native, zero cost) → Claude entity extraction → form auto-population.
+
+Manager User Stories
+M1 — Monday Morning Briefing Agent ★
+Every Monday morning I receive a Teams message with an AI-generated team digest: who is on track, who is at risk, which goals have measurement inconsistencies, and draft check-in comments ready for my approval — before I open the portal.
+Feasibility: Vercel Cron (Monday 7 AM) → LangGraph-style agent chain → Teams Adaptive Card via Microsoft Graph API.
+
+M2 — Inline Approval with AI Flags
+When reviewing a team member's goals, I see AI flags: 'This goal lacks a measurable target', 'Weightage is imbalanced vs. peer benchmarks', 'Three team members share the same thrust area with overlapping targets.' One-click fix suggestions provided for each flag.
+Feasibility: LLM batch analysis triggered at goal submission time → flags stored as metadata → rendered in manager view.
+
+M3 — The Check-In Ghostwriter
+After I view a team member's Q2 actuals, the AI pre-drafts my check-in comment: 'Q2 achievement at 77% — a 12% gap vs target. Pipeline coverage strong; focus on deal closure velocity in Q3. Recommended action: weekly deal review cadence.' I edit and approve with one click.
+Feasibility: Claude with planned vs actual data as structured context → returns a 100–150 word comment → editable textarea.
+
+Admin User Stories
+A1 — Natural Language Cycle Configuration
+I type: 'Open Q2 check-in for all employees except those who joined after April 15th, send reminders every 3 days, escalate to skip-level after 5 days.' The system parses this into configuration rules and shows a structured preview for my confirmation before activating.
+Feasibility: Claude → structured JSON config with preview UI → one-click activate.
+
+A2 — The Anomaly Watchdog
+The admin dashboard shows a live heatmap with an AI interpretation overlay: 'Department A has 40% of its goals using Zero-based UoM — statistically unusual vs. organization average of 8%. Recommend review with department head.'
+Feasibility: SQL aggregations → Claude interpretation layer → heatmap annotation rendered in admin UI.
+
+✦ HACKATHON EDGE — PRD LAYER — Cross-Team Goal Coherence Check
+When a manager approves a goal, the AI silently runs a 'Team Coherence Scan' — it reads all submitted goals across the entire team, detects coverage gaps vs. the department's declared thrust areas, and surfaces: 'Your team has zero goals covering [Cost Optimization] this cycle — is this intentional?' This fires in <3 seconds, requires zero extra clicks, and is invisible when there are no gaps. No other team will build cross-team goal intelligence at approval time. This is the feature that makes judges say: this system thinks.

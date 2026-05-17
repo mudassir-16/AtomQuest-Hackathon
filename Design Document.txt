@@ -1,0 +1,127 @@
+Design Document
+Design Philosophy
+Invisible intelligence. The AI never interrupts, never demands attention, and never shows a loading spinner that makes the user feel uncertain. It manifests as a subtle glow on a pre-filled field, a suggestion card that slides in quietly, a comment that is already drafted when the manager opens the screen. The UI is clean, corporate, and immediately trusted by someone who has never used software like this before.
+
+ASCII Data Flow Diagrams
+Flow 1 — Goal Creation with AI Coach
+Employee                      API Layer              AI Layer          Database
+    │                              │                      │                 │
+    │── type goal title ─────────►│                      │                 │
+    │                              │── debounce 800ms ───►│                 │
+    │                              │                      │── Claude call   │
+    │                              │◄── SMART suggestion ─│                 │
+    │◄── suggestion card shown ───│                      │                 │
+    │── tap 'Apply' ─────────────►│  (client-side only)  │                 │
+    │── fill weightage, submit ──►│                      │                 │
+    │                              │── validate rules ────────────────────►│
+    │                              │── async coherence check ─────────────►│
+    │                              │── save goal ─────────────────────────►│
+    │                              │── notify manager ─────────────────────►│
+    │◄── success confirmation ────│                      │                 │
+
+Flow 2 — Manager Briefing Agent (Agentic Chain)
+Vercel Cron (Monday 7AM)
+    │
+    ├──► Agent 1: DATA COLLECTOR
+    │    └── SQL: fetch all teams + goals + Q actuals + scores
+    │
+    ├──► Agent 2: RISK CLASSIFIER (per employee)
+    │    └── ON_TRACK / AT_RISK / OVERDUE based on trajectory
+    │
+    ├──► Agent 3: BRIEFING WRITER (per manager)
+    │    └── Claude: 200-word digest + 3 action items + draft comments
+    │
+    ├──► Agent 4: AUTO-QA VALIDATOR
+    │    └── Claude: 3 assertions → PASS/FAIL → stored in ai_suggestions
+    │
+    └──► DELIVERY
+         ├── Teams Adaptive Card via Microsoft Graph API (deep links)
+         └── Email via Nodemailer
+
+Flow 3 — Shared Goal Achievement Sync
+Primary Owner submits Q2 actual (achievement = 19.3L)
+    │
+    ├──► UPDATE achievements SET actual=19.3, status='OnTrack'
+    │    WHERE goal_id = [parent_goal_id]
+    │
+    ├──► SELECT id, employee_id FROM shared_goals
+    │    WHERE parent_goal_id = [parent_goal_id]
+    │
+    └──► FOR EACH linked employee:
+         └── INSERT INTO achievements
+             (goal_id=shared_id, actual=19.3, is_synced=true)
+             ON CONFLICT (goal_id, quarter) DO UPDATE
+             SET actual=19.3, is_synced=true
+             (Employee UI shows this field as read-only)
+
+Flow 4 — Escalation Rule Engine
+Vercel Cron (every 6 hours)
+    │
+    ├──► Load all active escalation rules from config
+    │
+    ├──► For rule: 'Goal not submitted N days after cycle open'
+    │    └── SQL: employees WHERE submitted_at IS NULL
+    │           AND cycle_window_open < NOW() - INTERVAL 'N days'
+    │
+    ├──► Check escalations table: already notified at this chain_step?
+    │    └── If NO: insert escalation row, queue notification
+    │    └── If YES + resolved: skip
+    │    └── If YES + unresolved + N more days: escalate to next chain step
+    │
+    └──► Notification targets: Employee → Manager → Skip-level/HR
+
+Key Screen Specifications
+Goal Creation Screen (Employee)
+┌─────────────────────────────────────────────────────────────┐
+│  New Goal                                      [Save Draft] │
+├─────────────────────────────────────────────────────────────┤
+│  Thrust Area:  [ Revenue Growth ▾ ]                        │
+│                                                             │
+│  Goal Title:                                                │
+│  [ Improve sales performance___________________________ ]   │
+│                                                             │
+│  ✦ AI Suggestion  ───────────────────────────────────────  │
+│  │ 'Achieve ₹50L in new business revenue in FY26 Q2,      │ │
+│  │  measured monthly vs. pipeline activity.'              │ │
+│  │ Suggested: UoM = Numeric (Min)  |  Target = 5,000,000 │ │
+│  └── [ Apply Suggestion ]  [ Dismiss ]  ─────────────────  │
+│                                                             │
+│  UoM:  [ Numeric ▾ ]   Target: [ ____________ ]           │
+│  Weightage: [ 25 ]%    (Remaining: 75% across 3 goals)    │
+│                                                             │
+│  [ + Add Another Goal ]           [ Submit for Review → ] │
+├─────────────────────────────────────────────────────────────┤
+│  ████████░░░░░░░░  25% used   Goals: 1/8    ✓ Valid        │
+└─────────────────────────────────────────────────────────────┘
+
+Manager Approval Queue with AI Flags
+┌─────────────────────────────────────────────────────────────┐
+│  Team Goal Review — Q1 FY26            [Export]  [Approve All] │
+├─────────────────────────────────────────────────────────────┤
+│  ● Priya Sharma                           PENDING APPROVAL │
+│    Goals: 5  |  Weightage: 100% ✓  |  Submitted: 3 days ago│
+│    ⚠ AI: Goal #3 has no measurable target value            │
+│    ⚠ AI: Team has zero coverage for 'Cost Optimization'    │
+│    [ Review & Edit Inline ▾ ]  [ Return for Rework ]      │
+├─────────────────────────────────────────────────────────────┤
+│  ● Ravi Patel                             PENDING APPROVAL │
+│    Goals: 4  |  Weightage: 90% ✗  |  Submitted: 1 day ago │
+│    ✗ BRD: Total weightage is 90%, must equal 100%          │
+│    [ Cannot Approve Until Fixed ]  [ Return for Rework ]  │
+└─────────────────────────────────────────────────────────────┘
+
+Failure Mode Analysis
+Failure Mode	Detection Method	Recovery Action	User Experience Impact
+Claude API timeout (>5s)	AbortController timeout signal	Return rule-based SMART template; log failure	User sees a template suggestion — not an AI one
+DB write failure on goal save	5xx HTTP response from API route	Optimistic UI preserved; localStorage draft; retry prompt	'We saved a draft — retry when ready' message
+Teams webhook delivery failure	HTTP 4xx/5xx on Graph API POST	Queue in DB; retry 3× with exponential backoff	Notification delayed up to 30 min; in-app fallback
+Entra ID SSO unavailable	NextAuth provider error	Fallback to email+password mock credentials	Demo continues — slightly degraded login flow
+Redis cache miss / down	Connection error on cache read	Direct PostgreSQL query; add 'live data' badge	+200ms dashboard latency; no data loss
+Concurrent approval conflict	Optimistic lock: version mismatch → 409	Client reloads latest goal state; re-shows diffs	Manager re-reviews latest version — no corruption
+AI prompt injection attempt	Pre-send input sanitization layer	Strip dangerous patterns; reject with validation error	User sees validation error; Claude never receives it
+Shared goal sync out of order	Event timestamp on each achievement row	Idempotent upsert by (goal_id, quarter) unique key	Eventual consistency within 1 DB write cycle
+Escalation double-fire	Check escalations table before inserting new row	Skip if unresolved row exists at same chain step	User receives exactly one notification per event
+Voice input not transcribed	Empty or null from Web Speech API	Show manual text fallback field; log gracefully	User falls back to typing — no error message shown
+
+✦ HACKATHON EDGE — DESIGN LAYER — Live Demo Mode
+Build a 'Demo Mode' button in the admin panel. One click runs a seed script that populates: 3 fictional employees with 4 goals each (all approved, locked), Q1 actuals entered, Q2 actuals half-done, one Teams notification queued, one manager briefing pre-generated, and the auto-QA log showing 2 PASS + 1 FAIL. The entire demo flows from this state in 90 seconds: admin seeds → switch to manager role → see Teams notification → click deep link → check-in screen with AI-drafted comment → approve → switch to employee → voice check-in → switch to admin → anomaly heatmap → open auto-QA log. Total demo runtime: 90 seconds. Judges will not forget it.

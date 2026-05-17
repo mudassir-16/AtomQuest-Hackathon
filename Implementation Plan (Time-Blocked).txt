@@ -1,0 +1,29 @@
+Implementation Plan (Time-Blocked)
+Total: 30 hours | Team of 3–4 | Four parallel tracks running simultaneously from Hour 2 onward.
+
+Parallel Track Schedule
+Hours	Frontend (A)	Backend (B)	AI Track (C)	Secret Weapon (A+C)
+0–2	App scaffold (Next.js 14, Tailwind, shadcn), layout shells for all 3 roles, routing guards	Neon DB setup, schema migrations, NextAuth + Entra ID config, base CRUD API skeleton	Anthropic SDK init, system prompts for all 4 agents, lib/ai/ folder structure, mock responses	Demo seed script scaffold, AutoQA agent scaffold
+2–8	Goal creation form with all UoM types, live weightage bar (100% enforcer), AI suggestion card component	Validation engine (weightage=100%, min 10%, max 8), approval state machine (DRAFT→SUBMITTED→APPROVED→LOCKED), shared goal push mechanism	Goal Coach agent wired to frontend (debounced), Coherence Check agent triggered at submission, AI flags injected into approval queue	AutoQA wired: every AI call triggers background validation; results saved to ai_suggestions table
+8–14	Check-in form per goal (quarterly), progress bar per UoM, manager check-in module, approval inline editing	Progress score engine (all 4 UoM formulas), quarterly window enforcement, audit trail (append-only), achievement sync for shared goals	Manager Briefing agent (full agentic chain), Check-in Drafter agent wired to manager screen	Teams Adaptive Card builder, email templates with Nodemailer, deep link URL scheme
+14–22	Analytics dashboard (QoQ charts with recharts, heatmaps), admin org viewer, cycle config UI, completion rate dashboard, audit trail viewer	Microsoft Graph API integration, Entra SSO org hierarchy sync, Redis caching on dashboard queries, rate limiting on AI endpoints, escalation rule engine	Anomaly Detector agent wired to admin dashboard, Voice Check-in (Web Speech API + Claude extraction), NL cycle config parser	Demo Mode seed trigger in admin UI, screen walkthrough recording as demo backup
+22–28	Bug fixes, edge case validation UI (test all 8 validation rules), responsive polish, loading states	Load testing all endpoints, fallback mode verification (disable Claude → confirm graceful degradation), escalation chain E2E test	Prompt hardening (test adversarial inputs), fallback template verification for all agents	Full demo rehearsal × 3; 90-second path timed and polished
+28–30	Final Vercel deploy, credential sheet, confirm all deep links resolve	Production DB seed with clean demo data, cron job verification	Confirm live AI calls work on production URL	Architecture diagram PDF export; GitHub repo clean commit
+
+Critical Path — Must Not Slip
+⚠ These 8 items are non-negotiable. Judges WILL test them.
+1. Weightage validation (=100%, min 10%, max 8 goals) — judges test edge cases like 99%, 101%, and a 9th goal attempt.  2. Goal lock enforcement — try editing after approval; must return 403.  3. Shared goal sync — primary owner updates; check linked employees automatically reflect the value as read-only.  4. Quarterly window enforcement — try submitting Q2 check-in outside the July window; must be blocked with a clear message.  5. Audit trail — make a post-lock change as admin; confirm the change is logged with who, what, and when.  6. All 3 role journeys completable end-to-end without errors.  7. Export (CSV) working for achievement report.  8. Graceful AI fallback — disable Anthropic API in env; confirm the app still functions.
+
+If You Have Only 20 Hours — Priority Triage
+Priority	Feature Set	Hours	Skip If Short
+P0 — Must Have	Phase 1 + Phase 2 full lifecycle (all BRD requirements)	12	Never skip
+P0 — Must Have	All 3 role journeys, validation rules, audit trail	4	Never skip
+P1 — High Impact	Goal Coach AI + Manager AI flags on approval	2	High ROI for innovation score
+P1 — High Impact	Auto-QA agent + live log for demo	1	Highest uniqueness score
+P2 — Bonus	Teams Adaptive Cards + email notifications	2	Partial (email only) if short
+P2 — Bonus	Analytics dashboard (QoQ charts, heatmaps)	2	Static charts acceptable
+P2 — Bonus	Voice check-in (multimodal)	1	Cut if behind schedule
+P3 — Nice-to-Have	Natural language cycle config, anomaly detector	2	Cut freely
+
+✦ HACKATHON EDGE — IMPLEMENTATION LAYER — The 26-Hour Move
+At hour 26, open your ai_suggestions table in a live DB viewer (TablePlus or Neon console) on a second monitor. Prepare one intentional edge case that causes your Auto-QA agent to return FAIL on assertion 3: for example, a goal rewrite that drops the original thrust area from the suggestion. During the demo, trigger this live: the judge watches the AI generate a suggestion, the background validator fires, and the FAIL row appears in the table in real time. Then say: 'We did not fix this bug — we wanted you to see the system catching its own mistakes live.' This 10-second moment is worth more than 10 minutes of polished CRUD.
